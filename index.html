@@ -113,8 +113,7 @@
             width: 100%;
             word-break: break-word;
             overflow-wrap: anywhere;
-            opacity: 0;
-            transform: translateY(6px);
+            visibility: hidden;
         }
 
         .hint {
@@ -125,9 +124,7 @@
         }
 
         .card.answer-visible .card-sub {
-            opacity: 1;
-            transform: translateY(0);
-            transition: opacity 0.22s ease, transform 0.22s ease;
+            visibility: visible;
         }
 
         .progress {
@@ -452,6 +449,10 @@
             const cardEl = document.getElementById('card');
             const hintEl = document.getElementById('hint');
 
+            // Hide the previous answer before replacing any card content.
+            cardEl.classList.remove('answer-visible');
+            isShowingAnswer = false;
+
             let questionText = "";
             let answerText = "";
             let isJpQuestion = false;
@@ -484,9 +485,7 @@
             const progressEl = document.getElementById('progress');
             if (progressEl) progressEl.textContent = `${currentIndex + 1} / ${currentList.length}`;
 
-            cardEl.classList.remove('answer-visible');
             if (hintEl) hintEl.textContent = "タップして答えを見る";
-            isShowingAnswer = false;
             requestAnimationFrame(fitCardText);
         }
 
