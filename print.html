@@ -8,13 +8,14 @@
     <link rel="icon" type="image/png" href="./icon.png">
     <style>
         /*
-         * A4 縦。余白は 12mm 取り、シート本体は 184mm × 268mm にしている。
-         * ブラウザが @page の余白を無視して自分の余白（最大 0.5インチ程度）を
-         * 使っても、シートが1ページに収まるようにするため。
+         * A4 縦。ページの余白は 0 にして、ブラウザが余白に入れる URL やページ番号を出さない。
+         * 白い縁はシートの内側（.sheet の padding）で作る。
+         * iPhone や印刷アプリでは余白を足されて2枚になることがあるので、
+         * 「PDFで印刷」でちょうど A4 1ページの PDF を作れるようにしている。
          */
         @page {
             size: A4 portrait;
-            margin: 12mm;
+            margin: 0;
         }
 
         html {
@@ -61,16 +62,14 @@
             white-space: nowrap;
         }
 
-        .toolbar .status {
+        .toolbar .spacer {
             flex: 1 1 auto;
-            min-width: 0;
-            color: #7f8c8d;
         }
 
         .toolbar button {
             flex: 0 0 auto;
             min-height: 44px;
-            padding: 0 18px;
+            padding: 0 14px;
             border: none;
             border-radius: 12px;
             background: #3498db;
@@ -78,6 +77,12 @@
             font-size: 16px;
             font-weight: bold;
             cursor: pointer;
+        }
+
+        .toolbar button.secondary {
+            background: white;
+            color: #3498db;
+            border: 2px solid #3498db;
         }
 
         .toolbar button:disabled {
@@ -92,6 +97,13 @@
             line-height: 1.5;
         }
 
+        .note .status {
+            display: block;
+            color: #555;
+            font-size: 14px;
+            margin-bottom: 4px;
+        }
+
         .preview {
             background: #e5e8eb;
             padding: 12px;
@@ -100,7 +112,7 @@
 
         .preview-inner {
             /* 画面では幅に合わせて縮小表示（JS で --preview-scale を設定） */
-            width: 184mm;
+            width: 210mm;
             transform-origin: top left;
             transform: scale(var(--preview-scale, 1));
             background: white;
@@ -112,8 +124,9 @@
             display: grid;
             grid-template-columns: 1fr 1fr;
             grid-template-rows: 1fr 1fr;
-            width: 184mm;
-            height: 268mm;
+            width: 210mm;
+            height: 297mm;
+            padding: 10mm;
             overflow: hidden;
             background: white;
         }
@@ -188,10 +201,12 @@
             .preview-inner {
                 transform: none !important;
                 box-shadow: none;
-                margin: 0 auto;
+                margin: 0;
             }
 
             .sheet {
+                /* 297mm ちょうどだと端数で2ページ目ができることがあるので少しだけ低くする */
+                height: 296mm;
                 break-inside: avoid;
                 page-break-inside: avoid;
                 break-after: avoid;
@@ -205,11 +220,13 @@
 
     <div class="toolbar no-print">
         <a href="./">← 単語帳</a>
-        <span class="status" id="status">単語を読み込んでいます…</span>
-        <button id="printBtn" type="button" disabled>🖨 印刷</button>
+        <span class="spacer"></span>
+        <button id="pdfBtn" type="button" disabled>📄 PDFで印刷</button>
+        <button id="printBtn" class="secondary" type="button" disabled>🖨 印刷</button>
     </div>
     <p class="note no-print">
-        用紙は A4 を選んでください。印刷ボタンが効かないときは、ブラウザの共有ボタンから「プリント」を選んでください。
+        <span class="status" id="status">単語を読み込んでいます…</span>
+        iPhone では「PDFで印刷」がおすすめです。A4 1ページの PDF ができるので、出てきた画面でプリンターのアプリか「プリント」を選んでください。
     </p>
 
     <div class="preview" id="preview">
@@ -389,6 +406,8 @@
         // ---------- 読み込み ----------
         const statusEl = document.getElementById("status");
         const printBtn = document.getElementById("printBtn");
+        const pdfBtn = document.getElementById("pdfBtn");
+        let readyStatus = "";
 
         function renderWords(words) {
             const questionRows = buildRows(words, false);
@@ -423,14 +442,104 @@
                 }
                 fitAll();
 
-                statusEl.textContent = words.length + " 語"
+                readyStatus = words.length + " 語"
                     + (invalid.length ? "（" + invalid.join(", ") + " 行目は読めませんでした）" : "");
+                statusEl.textContent = readyStatus;
                 printBtn.disabled = false;
+                pdfBtn.disabled = false;
+                // ボタンを押したときにすぐ PDF を作れるよう、先に読み込んでおく
+                ensurePdfLibs().catch(() => { });
             } catch (e) {
                 console.warn(e);
                 statusEl.textContent = "words.csv を読めませんでした";
             }
         }
+
+        // ---------- PDF ----------
+        // ページをそのまま A4 1ページの PDF にする。ブラウザや印刷アプリが余白を足しても1枚になる。
+        function loadScript(src) {
+            return new Promise((resolve, reject) => {
+                const s = document.createElement("script");
+                s.src = src;
+                s.onload = resolve;
+                s.onerror = () => reject(new Error("読み込めませんでした: " + src));
+                document.head.appendChild(s);
+            });
+        }
+
+        let pdfLibsPromise = null;
+        function ensurePdfLibs() {
+            if (!pdfLibsPromise) {
+                pdfLibsPromise = (async () => {
+                    if (!window.html2canvas) await loadScript("./lib/html2canvas.min.js");
+                    if (!(window.jspdf && window.jspdf.jsPDF)) await loadScript("./lib/jspdf.umd.min.js");
+                })();
+                pdfLibsPromise.catch(() => { pdfLibsPromise = null; });
+            }
+            return pdfLibsPromise;
+        }
+
+        async function makePdfBlob() {
+            await ensurePdfLibs();
+            const sheet = document.querySelector(".sheet");
+            const canvas = await window.html2canvas(sheet, {
+                scale: 2.5,
+                backgroundColor: "#ffffff",
+                logging: false,
+                scrollX: 0,
+                scrollY: 0,
+                windowWidth: 1000,
+                windowHeight: 1400,
+                onclone: (doc) => {
+                    // 画面用の縮小表示やボタンを外して、シートだけを実寸で写す
+                    doc.querySelectorAll(".no-print").forEach(el => { el.style.display = "none"; });
+                    const preview = doc.getElementById("preview");
+                    preview.style.padding = "0";
+                    preview.style.overflow = "visible";
+                    preview.style.height = "auto";
+                    preview.style.background = "white";
+                    const inner = doc.getElementById("previewInner");
+                    inner.style.transform = "none";
+                    inner.style.boxShadow = "none";
+                }
+            });
+            const { jsPDF } = window.jspdf;
+            const pdf = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
+            pdf.addImage(canvas.toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, 210, 297);
+            return pdf.output("blob");
+        }
+
+        pdfBtn.addEventListener("click", async () => {
+            pdfBtn.disabled = true;
+            statusEl.textContent = "PDF を作っています…";
+            try {
+                fitAll();
+                const blob = await makePdfBlob();
+                const file = new File([blob], "tango-test.pdf", { type: "application/pdf" });
+
+                // iPhone では共有画面を開く（プリンターのアプリや「プリント」を選べる）
+                if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                    try {
+                        await navigator.share({ files: [file] });
+                        statusEl.textContent = readyStatus;
+                        return;
+                    } catch (e) {
+                        if (e && e.name === "AbortError") {
+                            statusEl.textContent = readyStatus;
+                            return;
+                        }
+                        // 共有画面を開けなかったときは、下で PDF をそのまま開く
+                    }
+                }
+                statusEl.textContent = readyStatus;
+                window.location.href = URL.createObjectURL(blob);
+            } catch (e) {
+                console.warn(e);
+                statusEl.textContent = "PDF を作れませんでした。「印刷」ボタンを使ってください";
+            } finally {
+                pdfBtn.disabled = false;
+            }
+        });
 
         printBtn.addEventListener("click", () => {
             fitAll();
