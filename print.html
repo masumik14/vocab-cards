@@ -79,12 +79,6 @@
             cursor: pointer;
         }
 
-        .toolbar button.secondary {
-            background: white;
-            color: #3498db;
-            border: 2px solid #3498db;
-        }
-
         .toolbar button:disabled {
             background: #bdc3c7;
             cursor: default;
@@ -222,11 +216,10 @@
         <a href="./">← 単語帳</a>
         <span class="spacer"></span>
         <button id="pdfBtn" type="button" disabled>📄 PDFで印刷</button>
-        <button id="printBtn" class="secondary" type="button" disabled>🖨 印刷</button>
     </div>
     <p class="note no-print">
         <span class="status" id="status">単語を読み込んでいます…</span>
-        iPhone では「PDFで印刷」がおすすめです。A4 1ページの PDF ができるので、出てきた画面でプリンターのアプリか「プリント」を選んでください。
+        「PDFで印刷」を押すと A4 1ページの PDF ができます。出てきた共有画面で Epson Smart Panel（または「プリント」）を選んでください。
     </p>
 
     <div class="preview" id="preview">
@@ -405,7 +398,6 @@
 
         // ---------- 読み込み ----------
         const statusEl = document.getElementById("status");
-        const printBtn = document.getElementById("printBtn");
         const pdfBtn = document.getElementById("pdfBtn");
         let readyStatus = "";
 
@@ -445,7 +437,6 @@
                 readyStatus = words.length + " 語"
                     + (invalid.length ? "（" + invalid.join(", ") + " 行目は読めませんでした）" : "");
                 statusEl.textContent = readyStatus;
-                printBtn.disabled = false;
                 pdfBtn.disabled = false;
                 // ボタンを押したときにすぐ PDF を作れるよう、先に読み込んでおく
                 ensurePdfLibs().catch(() => { });
@@ -535,15 +526,10 @@
                 window.location.href = URL.createObjectURL(blob);
             } catch (e) {
                 console.warn(e);
-                statusEl.textContent = "PDF を作れませんでした。「印刷」ボタンを使ってください";
+                statusEl.textContent = "PDF を作れませんでした。ページを読み込み直して、もう一度押してください";
             } finally {
                 pdfBtn.disabled = false;
             }
-        });
-
-        printBtn.addEventListener("click", () => {
-            fitAll();
-            window.print();
         });
 
         window.addEventListener("beforeprint", fitAll);
