@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>単語テスト 印刷</title>
+    <link rel="icon" type="image/png" href="./icon.png">
+    <style>
+        /*
+         * A4 縦。余白は 12mm 取り、シート本体は 184mm × 268mm にしている。
+         * ブラウザが @page の余白を無視して自分の余白（最大 0.5インチ程度）を
+         * 使っても、シートが1ページに収まるようにするため。
+         */
+        @page {
+            size: A4 portrait;
+            margin: 12mm;
+        }
+
+        html {
+            -webkit-text-size-adjust: 100%;
+            text-size-adjust: 100%;
+        }
+
+        html,
+        body {
+            margin: 0;
+            padding: 0;
+            background: white;
+        }
+
+        body {
+            font-family: "Helvetica Neue", Arial, "Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, sans-serif;
+            color: #000;
+        }
+
+        *,
+        *::before,
+        *::after {
+            box-sizing: border-box;
+        }
+
+        /* ---------- 画面だけに出す部分 ---------- */
+        .toolbar {
+            position: sticky;
+            top: 0;
+            z-index: 10;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 12px;
+            background: #f0f4f8;
+            border-bottom: 1px solid #d5d8dc;
+            font-size: 14px;
+            color: #555;
+        }
+
+        .toolbar a {
+            color: #3498db;
+            text-decoration: none;
+            white-space: nowrap;
+        }
+
+        .toolbar .status {
+            flex: 1 1 auto;
+            min-width: 0;
+            color: #7f8c8d;
+        }
+
+        .toolbar button {
+            flex: 0 0 auto;
+            min-height: 44px;
+            padding: 0 18px;
+            border: none;
+            border-radius: 12px;
+            background: #3498db;
+            color: white;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .toolbar button:disabled {
+            background: #bdc3c7;
+            cursor: default;
+        }
+
+        .note {
+            margin: 8px 12px 12px;
+            font-size: 12px;
+            color: #95a5a6;
+            line-height: 1.5;
+        }
+
+        .preview {
+            background: #e5e8eb;
+            padding: 12px;
+            overflow: hidden;
+        }
+
+        .preview-inner {
+            /* 画面では幅に合わせて縮小表示（JS で --preview-scale を設定） */
+            width: 184mm;
+            transform-origin: top left;
+            transform: scale(var(--preview-scale, 1));
+            background: white;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.15);
+        }
+
+        /* ---------- シート本体 ---------- */
+        .sheet {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            grid-template-rows: 1fr 1fr;
+            width: 184mm;
+            height: 268mm;
+            overflow: hidden;
+            background: white;
+        }
+
+        .quadrant {
+            border: 1px dashed #ccc;
+            padding: 3mm;
+            overflow: hidden;
+            min-width: 0;
+            min-height: 0;
+        }
+
+        .fit {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            table-layout: fixed;
+            font-size: 11pt;
+            line-height: 1.25;
+        }
+
+        th,
+        td {
+            border: 1px solid #333;
+            padding: 0.15em 0.3em;
+            vertical-align: middle;
+            overflow-wrap: anywhere;
+            word-break: break-word;
+        }
+
+        th {
+            background-color: #f0f0f0;
+            text-align: center;
+            font-weight: bold;
+            padding: 0.3em 0.3em;
+        }
+
+        .col-q { width: 60%; }
+        .col-a { width: 40%; }
+
+        ruby {
+            ruby-position: over;
+        }
+
+        rt {
+            font-size: 0.5em;
+            line-height: 1;
+        }
+
+        @media print {
+            .no-print {
+                display: none !important;
+            }
+
+            body {
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
+
+            .preview {
+                background: none;
+                padding: 0;
+                height: auto !important;
+                overflow: visible;
+            }
+
+            .preview-inner {
+                transform: none !important;
+                box-shadow: none;
+                margin: 0 auto;
+            }
+
+            .sheet {
+                break-inside: avoid;
+                page-break-inside: avoid;
+                break-after: avoid;
+                page-break-after: avoid;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="toolbar no-print">
+        <a href="./">← 単語帳</a>
+        <span class="status" id="status">単語を読み込んでいます…</span>
+        <button id="printBtn" type="button" disabled>🖨 印刷</button>
+    </div>
+    <p class="note no-print">
+        用紙は A4 を選んでください。印刷ボタンが効かないときは、ブラウザの共有ボタンから「プリント」を選んでください。
+    </p>
+
+    <div class="preview" id="preview">
+        <div class="preview-inner" id="previewInner">
+            <div class="sheet">
+                <div class="quadrant"><div class="fit"><table>
+                    <colgroup><col class="col-q"><col class="col-a"></colgroup>
+                    <thead><tr><th>Question</th><th>Answer</th></tr></thead>
+                    <tbody id="q1"></tbody>
+                </table></div></div>
+                <div class="quadrant"><div class="fit"><table>
+                    <colgroup><col class="col-q"><col class="col-a"></colgroup>
+                    <thead><tr><th>Question</th><th>Answer</th></tr></thead>
+                    <tbody id="q2"></tbody>
+                </table></div></div>
+                <div class="quadrant"><div class="fit"><table>
+                    <colgroup><col class="col-q"><col class="col-a"></colgroup>
+                    <thead><tr><th>Question</th><th>Answer</th></tr></thead>
+                    <tbody id="q3"></tbody>
+                </table></div></div>
+                <div class="quadrant"><div class="fit"><table>
+                    <colgroup><col class="col-q"><col class="col-a"></colgroup>
+                    <thead><tr><th>Question</th><th>Answer</th></tr></thead>
+                    <tbody id="q4"></tbody>
+                </table></div></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ---------- CSV ----------
+        // index.html と同じ読み方（"" のエスケープ、英語側のカンマに対応）
+        function parseCsvLine(line) {
+            const fields = [];
+            let field = "";
+            let inQuotes = false;
+
+            for (let i = 0; i < line.length; i++) {
+                const char = line[i];
+                if (char === '"') {
+                    if (inQuotes && line[i + 1] === '"') {
+                        field += '"';
+                        i++;
+                    } else {
+                        inQuotes = !inQuotes;
+                    }
+                } else if (char === "," && !inQuotes) {
+                    fields.push(field.trim());
+                    field = "";
+                } else {
+                    field += char;
+                }
+            }
+
+            if (inQuotes) return null;
+            fields.push(field.trim());
+            if (fields.length < 3) return null;
+
+            const rawStartMode = fields.pop().toLowerCase();
+            const jp = fields.pop();
+            const en = fields.join(", ");
+            const startMode = (rawStartMode === "ja") ? "ja" : (rawStartMode === "en" ? "en" : "");
+
+            if (!en || !jp || !startMode) return null;
+            return { en, jp, startMode };
+        }
+
+        function parseCsv(text) {
+            const lines = text
+                .replace(/^﻿/, "")
+                .split(/\r?\n/)
+                .map(line => line.trim())
+                .filter(Boolean);
+            const hasHeader = lines.length > 0 && lines[0].toLowerCase() === "en,jp,startmode";
+            const dataLines = hasHeader ? lines.slice(1) : lines;
+            const words = [];
+            const invalid = [];
+            dataLines.forEach((line, i) => {
+                const row = parseCsvLine(line);
+                if (row) words.push(row);
+                else invalid.push(i + (hasHeader ? 2 : 1));
+            });
+            return { words, invalid };
+        }
+
+        // ---------- 文字の変換 ----------
+        function escapeHtml(s) {
+            return String(s)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#39;");
+        }
+
+        // 「与(あた)える」→ 与 の上に小さく「あた」。かっこの中がひらがなだけのときだけ変換する。
+        const KANJI = "[\\u3400-\\u4DBF\\u4E00-\\u9FFF\\uF900-\\uFAFF々〆ヵヶ]";
+        const RUBY_RE = new RegExp("(" + KANJI + "+)[(（]([\\u3041-\\u3096\\u30FC]+)[)）]", "g");
+
+        function toHtml(text) {
+            let out = "";
+            let last = 0;
+            for (const m of text.matchAll(RUBY_RE)) {
+                out += escapeHtml(text.slice(last, m.index));
+                out += "<ruby>" + escapeHtml(m[1]) + "<rt>" + escapeHtml(m[2]) + "</rt></ruby>";
+                last = m.index + m[0].length;
+            }
+            out += escapeHtml(text.slice(last));
+            return out;
+        }
+
+        function buildRows(words, showAnswer) {
+            return words.map(w => {
+                const question = w.startMode === "ja" ? w.jp : w.en;
+                const answer = w.startMode === "ja" ? w.en : w.jp;
+                return "<tr><td>" + toHtml(question) + "</td><td>" + (showAnswer ? toHtml(answer) : "") + "</td></tr>";
+            }).join("");
+        }
+
+        // ---------- 1枚に収める ----------
+        const MAX_FONT_PX = 11 * 96 / 72;   // 11pt（元のシートと同じ大きさが上限）
+        const MIN_FONT_PX = 2;              // 1枚に収めるのが優先なので下限はほぼ設けない
+        const SAFETY = 0.97;                // 画面と印刷で文字の幅がわずかに違っても収まるように
+        const MAX_ROW_PX = 64;              // 単語が少ないときに行が伸びすぎないように
+
+        function fitTable(fitEl) {
+            const table = fitEl.querySelector("table");
+            const rows = Array.from(table.tBodies[0].rows);
+            rows.forEach(tr => { tr.style.height = ""; });
+
+            const availH = fitEl.clientHeight * SAFETY;
+            const availW = fitEl.clientWidth;
+            const fits = () => table.offsetHeight <= availH && table.scrollWidth <= availW + 0.5;
+
+            table.style.fontSize = MAX_FONT_PX + "px";
+            if (!fits()) {
+                // 二分探索で、はみ出さない一番大きい文字サイズを探す
+                let lo = MIN_FONT_PX, hi = MAX_FONT_PX;
+                for (let i = 0; i < 16; i++) {
+                    const mid = (lo + hi) / 2;
+                    table.style.fontSize = mid + "px";
+                    if (fits()) lo = mid; else hi = mid;
+                }
+                table.style.fontSize = lo + "px";
+            }
+
+            // 余った高さは各行に分けて、書き込むスペースにする
+            if (rows.length > 0) {
+                const extra = availH - table.offsetHeight;
+                if (extra > 1) {
+                    const add = extra / rows.length;
+                    const heights = rows.map(tr => tr.offsetHeight);
+                    rows.forEach((tr, i) => {
+                        tr.style.height = Math.min(heights[i] + add, Math.max(heights[i], MAX_ROW_PX)) + "px";
+                    });
+                    // 念のため、はみ出していたら行の高さを戻す
+                    if (table.offsetHeight > availH) rows.forEach(tr => { tr.style.height = ""; });
+                }
+            }
+        }
+
+        function fitAll() {
+            document.querySelectorAll(".fit").forEach(fitTable);
+        }
+
+        // ---------- 画面のプレビュー ----------
+        function updatePreviewScale() {
+            const preview = document.getElementById("preview");
+            const inner = document.getElementById("previewInner");
+            const style = getComputedStyle(preview);
+            const availW = preview.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+            const scale = Math.min(1, availW / inner.offsetWidth);
+            inner.style.setProperty("--preview-scale", String(scale));
+            preview.style.height = (inner.offsetHeight * scale + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom)) + "px";
+        }
+
+        // ---------- 読み込み ----------
+        const statusEl = document.getElementById("status");
+        const printBtn = document.getElementById("printBtn");
+
+        function renderWords(words) {
+            const questionRows = buildRows(words, false);
+            const answerRows = buildRows(words, true);
+            document.getElementById("q1").innerHTML = questionRows;
+            document.getElementById("q2").innerHTML = questionRows;
+            document.getElementById("q3").innerHTML = questionRows;
+            document.getElementById("q4").innerHTML = answerRows;
+        }
+
+        async function load() {
+            updatePreviewScale();
+
+            if (window.location.protocol === "file:") {
+                statusEl.textContent = "ファイルを直接開くと単語を読めません。GitHub Pages で開いてください";
+                return;
+            }
+
+            try {
+                const res = await fetch("./words.csv?v=" + Date.now(), { cache: "no-store" });
+                if (!res.ok) throw new Error("HTTP " + res.status);
+                const { words, invalid } = parseCsv(await res.text());
+
+                if (words.length === 0) {
+                    statusEl.textContent = "words.csv に単語がありません";
+                    return;
+                }
+
+                renderWords(words);
+                if (document.fonts && document.fonts.ready) {
+                    try { await document.fonts.ready; } catch (e) { }
+                }
+                fitAll();
+
+                statusEl.textContent = words.length + " 語"
+                    + (invalid.length ? "（" + invalid.join(", ") + " 行目は読めませんでした）" : "");
+                printBtn.disabled = false;
+            } catch (e) {
+                console.warn(e);
+                statusEl.textContent = "words.csv を読めませんでした";
+            }
+        }
+
+        printBtn.addEventListener("click", () => {
+            fitAll();
+            window.print();
+        });
+
+        window.addEventListener("beforeprint", fitAll);
+        window.addEventListener("resize", updatePreviewScale);
+
+        load();
+    </script>
+
+</body>
+
+</html>
