@@ -401,13 +401,29 @@
         const pdfBtn = document.getElementById("pdfBtn");
         let readyStatus = "";
 
+        function shuffle(list) {
+            const a = list.slice();
+            for (let i = a.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [a[i], a[j]] = [a[j], a[i]];
+            }
+            return a;
+        }
+
+        // 日本語→英語の問題を上、英語→日本語の問題を下にまとめたまま、それぞれの中だけ順番を混ぜる
+        function shuffleWithinGroups(words) {
+            const ja = words.filter(w => w.startMode === "ja");
+            const en = words.filter(w => w.startMode === "en");
+            return shuffle(ja).concat(shuffle(en));
+        }
+
         function renderWords(words) {
-            const questionRows = buildRows(words, false);
-            const answerRows = buildRows(words, true);
-            document.getElementById("q1").innerHTML = questionRows;
-            document.getElementById("q2").innerHTML = questionRows;
-            document.getElementById("q3").innerHTML = questionRows;
-            document.getElementById("q4").innerHTML = answerRows;
+            // 問題の表3つは、それぞれ別の順番にする（開き直すたびに変わる）
+            document.getElementById("q1").innerHTML = buildRows(shuffleWithinGroups(words), false);
+            document.getElementById("q2").innerHTML = buildRows(shuffleWithinGroups(words), false);
+            document.getElementById("q3").innerHTML = buildRows(shuffleWithinGroups(words), false);
+            // 答えの表は words.csv の順番のまま
+            document.getElementById("q4").innerHTML = buildRows(words, true);
         }
 
         async function load() {
